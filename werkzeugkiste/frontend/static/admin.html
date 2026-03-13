@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🔧 Werkzeugkiste Admin</title>
+  <style>
+    /* ── PIN-Gate ─────────────────────────────────────────────── */
+    .pin-gate {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: #0f172a;
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+    }
+    body.gesperrt .pin-gate { display: flex; }
+    body.gesperrt .header,
+    body.gesperrt .main,
+    body.gesperrt .toast-container,
+    body.gesperrt .modal-bg { visibility: hidden; }
+
+    .gate-box {
+      background: #1e293b;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 20px;
+      padding: 40px;
+      width: 100%;
+      max-width: 400px;
+      text-align: center;
+    }
+    .gate-logo { font-size: 40px; margin-bottom: 16px; }
+    .gate-titel { font-size: 24px; font-weight: 800; color: #fff; margin-bottom: 8px; }
+    .gate-unter { font-size: 14px; color: rgba(255,255,255,0.45); margin-bottom: 32px; }
+    .gate-fehler { color: #f87171; font-size: 13px; min-height: 20px; margin-bottom: 12px; }
+    .gate-input {
+      width: 100%;
+      background: rgba(255,255,255,0.07);
+      border: 2px solid rgba(255,255,255,0.15);
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 28px;
+      font-weight: 800;
+      color: #fff;
+      text-align: center;
+      letter-spacing: 10px;
+      outline: none;
+      margin-bottom: 16px;
+    }
+    .gate-input:focus { border-color: #3b82f6; }
+    .gate-input.fehler { border-color: #ef4444; animation: gate-shake 0.3s; }
+    @keyframes gate-shake {
+      0%,100% { transform: translateX(0); }
+      25%      { transform: translateX(-8px); }
+      75%      { transform: translateX(8px); }
+    }
+    .gate-btn {
+      width: 100%;
+      background: #3b82f6;
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-bottom: 12px;
+    }
+    .gate-btn:hover { opacity: 0.85; }
+    .gate-back {
+      font-size: 13px;
+      color: rgba(255,255,255,0.35);
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .gate-back:hover { color: rgba(255,255,255,0.6); }
+    .gate-hint { margin-top: 20px; font-size: 12px; color: rgba(255,255,255,0.25); }
+  </style>
+  <style>
+    :root {
+      --bg:    #f4f3ef;
+      --bg2:   #eae8e3;
+      --karte: #ffffff;
+      --rand:  #dddbd5;
+      --text:  #1a1917;
+      --text2: #6b6860;
+      --blau:  #1d4ed8;
+      --gruen: #15803d;
+      --amber: #b45309;
+      --rot:   #b91c1c;
+      --lila:  #6d28d9;
+      --hover: #f9f8f4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+    a { color: var(--blau); }
+
+    /* Layout */
+    .header { background: var(--karte); border-bottom: 1px solid var(--rand); position: sticky; top: 0; z-index: 40; }
+    .header-inner { max-width: 1200px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 20px; height: 58px; }
+    .logo { font-weight: 800; font-size: 18px; letter-spacing: -.5px; display: flex; align-items: center; gap: 8px; }
+    .nav { display: flex; gap: 4px; flex: 1; }
+    .nav button { padding: 6px 14px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; transition: background .15s; }
+    .nav button.aktiv  { background: var(--blau); color: #fff; font-weight: 700; }
+    .nav button:not(.aktiv) { background: none; color: var(--text2); }
+    .nav button:not(.aktiv):hover { background: var(--bg2); }
+    .ws-status { font-size: 12px; color: var(--text2); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+    .main { max-width: 1200px; margin: 0 auto; padding: 28px 20px; }
+    .seite { display: none; }
+    .seite.aktiv { display: block; }
+
+    /* Karten */
+    .karte { background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; padding: 20px; }
+    h1 { font-size: 22px; font-weight: 800; margin-bottom: 20px; }
+    h2 { font-size: 17px; font-weight: 700; margin-bottom: 14px; }
+
+    /* Kacheln */
+    .kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap: 14px; margin-bottom: 24px; }
+    .kachel { background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; padding: 18px 16px; }
+    .kachel-zahl { font-size: 30px; font-weight: 800; line-height: 1; }
+    .kachel-label { font-size: 12px; color: var(--text2); margin-top: 6px; }
+
+    /* NFC / Barcode Terminal */
+    .terminal { border: 1px solid var(--rand); border-radius: 12px; padding: 20px; margin-bottom: 22px; background: var(--karte); }
+    .terminal-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+    .pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--gruen); box-shadow: 0 0 0 3px rgba(21,128,61,.2); animation: puls 2s infinite; }
+    @keyframes puls { 0%,100%{box-shadow:0 0 0 3px rgba(21,128,61,.2)} 50%{box-shadow:0 0 0 6px rgba(21,128,61,.05)} }
+    .scan-zeile { display: flex; gap: 8px; margin-bottom: 10px; }
+    .input { flex: 1; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--rand); background: var(--bg); color: var(--text); font-size: 14px; outline: none; transition: border .15s; }
+    .input:focus { border-color: var(--blau); }
+    .btn { padding: 9px 18px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; font-weight: 600; transition: opacity .15s; }
+    .btn:hover { opacity: .85; }
+    .btn-blau  { background: var(--blau);  color: #fff; }
+    .btn-gruen { background: var(--gruen); color: #fff; }
+    .btn-rot   { background: var(--rot);   color: #fff; }
+    .btn-ghost { background: none; border: 1px solid var(--rand); color: var(--text2); }
+    .schnell-label { font-size: 12px; color: var(--text2); margin-bottom: 8px; }
+    .schnell-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { padding: 5px 11px; border-radius: 20px; border: 1px solid var(--rand); background: var(--bg2); cursor: pointer; font-size: 12px; }
+    .chip:hover { background: var(--rand); }
+    .chip.nfc    { border-color: #6d28d9; color: #6d28d9; background: rgba(109,40,217,.07); }
+    .chip.barcode { border-color: #1d4ed8; color: #1d4ed8; background: rgba(29,78,216,.07); }
+
+    /* Kamera */
+    .kamera-box { border: 2px dashed var(--rand); border-radius: 12px; padding: 16px; text-align: center; margin-top: 12px; }
+    #video { width: 100%; max-width: 400px; border-radius: 8px; display: none; }
+    #kamera-ergebnis { font-size: 14px; margin-top: 10px; color: var(--text2); }
+
+    /* Tabelle */
+    .tabelle-wrapper { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th { padding: 10px 12px; text-align: left; font-size: 12px; font-weight: 700; color: var(--text2); border-bottom: 2px solid var(--rand); white-space: nowrap; }
+    td { padding: 10px 12px; border-bottom: 1px solid var(--rand); }
+    tr:hover td { background: var(--hover); }
+
+    /* Filter */
+    .filter-zeile { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+    .filter-btn { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--rand); background: var(--bg2); color: var(--text2); cursor: pointer; font-size: 13px; }
+    .filter-btn.aktiv { background: var(--blau); color: #fff; border-color: var(--blau); }
+
+    /* Badges */
+    .badge { padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .ok     { background: rgba(21,128,61,.12);  color: var(--gruen); }
+    .out    { background: rgba(180,83,9,.12);   color: var(--amber); }
+    .warn   { background: rgba(185,28,28,.12);  color: var(--rot);   }
+    .lila-b { background: rgba(109,40,217,.12); color: var(--lila);  }
+
+    /* Mitarbeiter Karten */
+    .ma-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px,1fr)); gap: 14px; }
+    .ma-karte { background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; padding: 18px; transition: border-color .15s; }
+    .ma-karte.eingeloggt { border-left: 4px solid var(--gruen); }
+    .ma-karte:not(.eingeloggt) { border-left: 4px solid var(--rand); }
+
+    /* Modal */
+    .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 50; align-items: center; justify-content: center; padding: 24px; }
+    .modal-bg.offen { display: flex; }
+    .modal { background: var(--karte); border-radius: 16px; padding: 28px; width: 100%; max-width: 560px; max-height: 85vh; overflow-y: auto; }
+    .modal-kopf { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; }
+    .modal-schliessen { background: none; border: none; font-size: 22px; cursor: pointer; color: var(--text2); line-height: 1; }
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+    .info-feld { background: var(--bg2); border-radius: 8px; padding: 12px; }
+    .info-label { font-size: 11px; color: var(--text2); font-weight: 700; letter-spacing: .5px; margin-bottom: 4px; }
+
+    /* Formular */
+    .form-row { margin-bottom: 14px; }
+    .form-label { display: block; font-size: 13px; font-weight: 700; color: var(--text2); margin-bottom: 6px; }
+    select.input { cursor: pointer; }
+
+    /* Toast */
+    .toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 100; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+    .toast { padding: 13px 18px; border-radius: 10px; font-size: 14px; font-weight: 500; color: #fff; max-width: 340px; animation: toast-in .25s ease; pointer-events: auto; }
+    @keyframes toast-in { from{transform:translateY(12px);opacity:0} to{transform:translateY(0);opacity:1} }
+    .toast.ok    { background: var(--gruen); }
+    .toast.fehler{ background: var(--rot);   }
+    .toast.warn  { background: var(--amber); }
+    .toast.info  { background: #334155;      }
+
+    /* Lücken */
+    .mb12 { margin-bottom: 12px; }
+    .mb20 { margin-bottom: 20px; }
+    .mt16 { margin-top: 16px; }
+    .leer { text-align: center; padding: 36px; color: var(--text2); font-size: 14px; }
+    code { background: var(--bg2); padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+    .mono { font-family: monospace; font-size: 12px; }
+    hr { border: none; border-top: 1px solid var(--rand); margin: 16px 0; }
+
+    /* Anleitung */
+    .schritt { display: flex; gap: 14px; margin-bottom: 18px; align-items: flex-start; }
+    .schritt-nr { width: 30px; height: 30px; border-radius: 50%; background: var(--blau); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .schritt-inhalt { flex: 1; }
+    .schritt-titel { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+    .cmd { background: #1e1e1e; color: #4ade80; font-family: monospace; font-size: 13px; padding: 10px 14px; border-radius: 8px; margin: 8px 0; display: block; white-space: pre; overflow-x: auto; }
+  </style>
+</head>
+<body class="gesperrt">
+
+<!-- PIN-Gate Overlay -->
+<div class="pin-gate">
+  <div class="gate-box">
+    <div class="gate-logo">🔧</div>
+    <div class="gate-titel">Admin-Zugang</div>
+    <div class="gate-unter">PIN eingeben oder Admin-NFC-Chip scannen</div>
+    <div class="gate-fehler" id="gate-fehler"></div>
+    <input class="gate-input" id="gate-input" type="password" maxlength="8"
+           placeholder="••••" autofocus
+           oninput="gateNFCOderPIN(this.value)"
+           onkeydown="if(event.key==='Enter') gateLogin()">
+    <button class="gate-btn" onclick="gateLogin()">Anmelden →</button>
+    <div class="gate-back" onclick="window.location.href='/'">← Zurück zum Kiosk</div>
+    <div class="gate-hint">Standard-PIN: 1234</div>
+  </div>
+</div>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-inner">
+    <div class="logo">🔧 Werkzeugkiste</div>
+    <nav class="nav">
+      <button onclick="zeige('dashboard')" id="nav-dashboard" class="aktiv">Dashboard</button>
+      <button onclick="zeige('werkzeug')"  id="nav-werkzeug">Werkzeuge</button>
+      <button onclick="zeige('mitarbeiter')" id="nav-mitarbeiter">Mitarbeiter</button>
+      <button onclick="zeige('terminal')"  id="nav-terminal">🔍 Scan-Terminal</button>
+      <button onclick="zeige('einrichten')" id="nav-einrichten">⚙️ Einrichten</button>
+    </nav>
+    <div style="display:flex;align-items:center;gap:12px">
+      <button onclick="window.location.href='/'" style="padding:6px 14px;border-radius:8px;border:1px solid var(--rand);background:none;color:var(--text2);cursor:pointer;font-size:13px">← Kiosk</button>
+      <button onclick="adminAbmelden()" style="padding:6px 14px;border-radius:8px;border:1px solid var(--rand);background:none;color:var(--text2);cursor:pointer;font-size:13px">Abmelden</button>
+      <div class="ws-status">
+        <div class="dot" id="ws-dot" style="background:var(--amber)"></div>
+        <span id="ws-text">Verbinde...</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast-container" id="toasts"></div>
+
+<!-- Modals -->
+<div class="modal-bg" id="modal-werkzeug-detail">
+  <div class="modal">
+    <div class="modal-kopf">
+      <div><h2 id="detail-titel" style="margin:0"></h2><div id="detail-kategorie" style="color:var(--text2);font-size:14px;margin-top:4px"></div></div>
+      <button class="modal-schliessen" onclick="schliesseModal('modal-werkzeug-detail')">×</button>
+    </div>
+    <div class="info-grid" id="detail-info"></div>
+    <h2>Verlauf</h2>
+    <div id="detail-verlauf"></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal-ma-verlauf">
+  <div class="modal">
+    <div class="modal-kopf">
+      <div><h2 id="ma-verlauf-titel" style="margin:0"></h2><div style="color:var(--text2);font-size:14px">Ausleihen-Verlauf</div></div>
+      <button class="modal-schliessen" onclick="schliesseModal('modal-ma-verlauf')">×</button>
+    </div>
+    <div id="ma-verlauf-inhalt"></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal-neu-werkzeug">
+  <div class="modal">
+    <div class="modal-kopf">
+      <h2 style="margin:0">Neues Werkzeug</h2>
+      <button class="modal-schliessen" onclick="schliesseModal('modal-neu-werkzeug')">×</button>
+    </div>
+    <div class="form-row"><label class="form-label">Name *</label><input class="input" id="nw-name" placeholder="z.B. Bohrmaschine Bosch"></div>
+    <div class="form-row"><label class="form-label">Kategorie</label>
+      <select class="input" id="nw-kat">
+        <option value="">– wählen –</option>
+        <option>Bohrmaschinen</option><option>Schleifer</option><option>Sägen</option>
+        <option>Schrauber</option><option>Messgeräte</option><option>Handwerkzeug</option><option>Sonstiges</option>
+      </select>
+    </div>
+    <div class="form-row"><label class="form-label">Barcode *</label><input class="input" id="nw-barcode" placeholder="z.B. WZ-0007 (auf Sticker aufdrucken)"></div>
+    <button class="btn btn-gruen" onclick="werkzeugAnlegen()">Anlegen</button>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal-neu-mitarbeiter">
+  <div class="modal">
+    <div class="modal-kopf">
+      <h2 style="margin:0">Neuer Mitarbeiter</h2>
+      <button class="modal-schliessen" onclick="schliesseModal('modal-neu-mitarbeiter')">×</button>
+    </div>
+    <div class="form-row"><label class="form-label">Name *</label><input class="input" id="nm-name" placeholder="Vor- und Nachname"></div>
+    <div class="form-row"><label class="form-label">Abteilung</label><input class="input" id="nm-abt" placeholder="z.B. Produktion"></div>
+    <div class="form-row"><label class="form-label">NFC-UID * <span style="font-weight:400;color:var(--text2)">(vom Stempelchip)</span></label><input class="input" id="nm-nfc" placeholder="z.B. NFC-MA-004"></div>
+    <button class="btn btn-gruen" onclick="mitarbeiterAnlegen()">Anlegen</button>
+  </div>
+</div>
+
+<!-- Seiten -->
+<div class="main">
+
+  <!-- DASHBOARD -->
+  <div id="seite-dashboard" class="seite aktiv">
+    <h1>Dashboard</h1>
+    <div class="kacheln" id="kacheln"></div>
+    <div class="terminal">
+      <div class="terminal-header">
+        <div class="pulse"></div>
+        <strong style="font-size:14px">Schnell-Scan Terminal</strong>
+      </div>
+      <div id="letzter-scan" style="margin-bottom:12px;min-height:32px"></div>
+      <div class="scan-zeile">
+        <input class="input" id="scan-input" placeholder="NFC-UID oder Barcode scannen / eingeben..." autofocus>
+        <button class="btn btn-blau" onclick="manuellerScan()">Scan</button>
+      </div>
+      <div class="schnell-label">Demodaten – Klicken zum Testen:</div>
+      <div class="schnell-chips">
+        <span class="chip nfc"    onclick="scan('NFC-MA-001')">👤 Klaus Müller</span>
+        <span class="chip nfc"    onclick="scan('NFC-MA-002')">👤 Anna Schmidt</span>
+        <span class="chip nfc"    onclick="scan('NFC-MA-003')">👤 Peter Wagner</span>
+        <span class="chip barcode" onclick="scan('WZ-0001')">📦 Bohrmaschine</span>
+        <span class="chip barcode" onclick="scan('WZ-0002')">📦 Winkelschleifer</span>
+        <span class="chip barcode" onclick="scan('WZ-0003')">📦 Multimeter</span>
+        <span class="chip barcode" onclick="scan('WZ-0004')">📦 Drehmom.schlüssel</span>
+        <span class="chip barcode" onclick="scan('WZ-0005')">📦 Stichsäge</span>
+      </div>
+    </div>
+    <h2>Aktuelle Ausleihen</h2>
+    <div class="karte">
+      <div id="aktuelle-ausleihen" class="tabelle-wrapper"></div>
+    </div>
+  </div>
+
+  <!-- WERKZEUGE -->
+  <div id="seite-werkzeug" class="seite">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+      <h1 style="margin:0">Werkzeug-Inventar</h1>
+      <button class="btn btn-gruen" onclick="oeffneModal('modal-neu-werkzeug')">+ Neues Werkzeug</button>
+    </div>
+    <div class="karte">
+      <div class="filter-zeile">
+        <input class="input" id="wz-suche" placeholder="Suchen..." oninput="renderWerkzeuge()" style="flex:1;min-width:160px">
+        <button class="filter-btn aktiv" id="wz-filter-alle"       onclick="setWzFilter('alle')">Alle</button>
+        <button class="filter-btn"       id="wz-filter-verfuegbar" onclick="setWzFilter('verfuegbar')">Verfügbar</button>
+        <button class="filter-btn"       id="wz-filter-ausgeliehen"onclick="setWzFilter('ausgeliehen')">Ausgeliehen</button>
+      </div>
+      <div id="werkzeug-tabelle" class="tabelle-wrapper"></div>
+    </div>
+  </div>
+
+  <!-- MITARBEITER -->
+  <div id="seite-mitarbeiter" class="seite">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+      <h1 style="margin:0">Mitarbeiter</h1>
+      <button class="btn btn-gruen" onclick="oeffneModal('modal-neu-mitarbeiter')">+ Neuer Mitarbeiter</button>
+    </div>
+    <div id="mitarbeiter-liste" class="ma-grid"></div>
+  </div>
+
+  <!-- SCAN TERMINAL (Kamera) -->
+  <div id="seite-terminal" class="seite">
+    <h1>🔍 Scan-Terminal</h1>
+    <div class="terminal">
+      <div class="terminal-header">
+        <div class="pulse"></div>
+        <strong style="font-size:14px">Barcode-Scanner – Handy-Kamera oder USB-Scanner</strong>
+      </div>
+      <p style="font-size:14px;color:var(--text2);margin-bottom:16px">
+        Mit dem <strong>USB-Scanner</strong> (Tastaturmodus): einfach hier hineintippen oder direkt scannen.<br>
+        Mit der <strong>Handy-Kamera</strong>: unten auf „Kamera starten" klicken.
+      </p>
+      <div class="scan-zeile">
+        <input class="input" id="terminal-input" placeholder="Barcode oder NFC-UID eingeben / scannen..."
+               oninput="autoScan(this)" style="font-size:16px;padding:12px 16px">
+      </div>
+      <div id="terminal-ergebnis" style="min-height:48px;margin-bottom:16px"></div>
+      <hr>
+      <h2 style="margin-bottom:12px">📷 Kamera-Barcode-Scanner</h2>
+      <div class="kamera-box">
+        <button class="btn btn-blau mb12" onclick="kameraStarten()" id="kamera-btn">Kamera starten</button>
+        <button class="btn btn-rot mb12" onclick="kameraStoppen()" id="kamera-stop-btn" style="display:none;margin-left:8px">⏹ Stoppen</button>
+        <div id="qr-reader" style="width:100%;max-width:420px;margin:12px auto 0"></div>
+        <div id="kamera-ergebnis" style="margin-top:10px;font-size:14px">Kamera noch nicht gestartet</div>
+      </div>
+    </div>
+    <div class="karte">
+      <h2>Eingeloggte Mitarbeiter</h2>
+      <div id="terminal-sessions"></div>
+    </div>
+  </div>
+
+  <!-- EINRICHTEN -->
+  <div id="seite-einrichten" class="seite">
+    <h1>⚙️ Einrichtung & Anleitung</h1>
+    <div class="karte mb20">
+      <h2>Schritt-für-Schritt: Erste Inbetriebnahme</h2>
+
+      <div class="schritt">
+        <div class="schritt-nr">1</div>
+        <div class="schritt-inhalt">
+          <div class="schritt-titel">Python installieren</div>
+          <p style="font-size:14px;color:var(--text2);margin-bottom:8px">Gehe auf <a href="https://python.org/downloads" target="_blank">python.org/downloads</a> → neueste Version laden → bei der Installation unbedingt <strong>„Add Python to PATH"</strong> anhaken!</p>
+          <span class="cmd">python --version   # Sollte Python 3.11 o.ä. zeigen</span>
+        </div>
+      </div>
+
+      <div class="schritt">
+        <div class="schritt-nr">2</div>
+        <div class="schritt-inhalt">
+          <div class="schritt-titel">Projektordner anlegen & Abhängigkeiten installieren</div>
+          <p style="font-size:14px;color:var(--text2);margin-bottom:8px">Öffne die <strong>Eingabeaufforderung</strong> (Windowstaste → cmd eingeben) und tippe:</p>
+          <span class="cmd">cd C:\Users\DeinName\Desktop\werkzeugkiste\backend
+pip install -r requirements.txt</span>
+        </div>
+      </div>
+
+      <div class="schritt">
+        <div class="schritt-nr">3</div>
+        <div class="schritt-inhalt">
+          <div class="schritt-titel">Server starten</div>
+          <span class="cmd">python server.py</span>
+          <p style="font-size:14px;color:var(--text2);margin-top:8px">Danach im Browser öffnen: <a href="http://localhost:8000" target="_blank">http://localhost:8000</a></p>
+        </div>
+      </div>
+
+      <div class="schritt">
+        <div class="schritt-nr">4</div>
+        <div class="schritt-inhalt">
+          <div class="schritt-titel">Barcode-Sticker erstellen</div>
+          <p style="font-size:14px;color:var(--text2);margin-bottom:6px">
+            Kostenlos online: <a href="https://barcode.tec-it.com" target="_blank">barcode.tec-it.com</a> → Code-128 wählen → z.B. <code>WZ-0001</code> eingeben → drucken → aufkleben.<br><br>
+            Format-Empfehlung: <strong>WZ-0001, WZ-0002, …</strong> für Werkzeuge.<br>
+            Die selbe UID dann hier unter „Werkzeuge" beim Anlegen eintragen.
+          </p>
+        </div>
+      </div>
+
+      <div class="schritt">
+        <div class="schritt-nr">5</div>
+        <div class="schritt-inhalt">
+          <div class="schritt-titel">USB-Barcode-Scanner anschließen</div>
+          <p style="font-size:14px;color:var(--text2)">
+            Die meisten USB-Scanner funktionieren im <strong>HID-Tastaturmodus</strong> – einfach einstecken und fertig!<br>
+            Klicke auf das <strong>Scan-Terminal</strong> oben, setze den Cursor ins Eingabefeld und scanne.
+          </p>
+        </div>
+      </div>
+
+      <div class="schritt">
+        <div class="schritt-nr">6</div>
+        <div class="schritt-inhalt">
+          <div class="schritt-titel">NFC-Mitarbeiter-Chips eintragen</div>
+          <p style="font-size:14px;color:var(--text2);">
+            Die NFC-UID der Stempelchips bekommst du von deiner IT-Abteilung oder liest sie mit einer NFC-App (z.B. „NFC Tools" fürs Handy) aus.<br>
+            Dann unter <strong>Mitarbeiter → Neuer Mitarbeiter</strong> eintragen.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="karte">
+      <h2>Backend-Status</h2>
+      <div id="backend-status" style="font-size:14px;color:var(--text2)">Prüfe Verbindung...</div>
+      <div class="mt16">
+        <a href="http://localhost:8000/docs" target="_blank" class="btn btn-ghost" style="display:inline-block;text-decoration:none">📖 API-Dokumentation öffnen</a>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<script>
+// ── PIN-Gate ────────────────────────────────────────────────────────────────
+// Automatisch die richtige Server-Adresse ermitteln (auch für Gate nötig)
+const _HOST = window.location.hostname;
+const _PORT = window.location.port || (window.location.protocol === 'https:' ? '443' : '80');
+const _API  = `${window.location.protocol}//${_HOST}:${_PORT}/api`;
+
+// Bereits authentifiziert (sessionStorage)?
+if (sessionStorage.getItem('wk_admin_ok') === '1') {
+  document.body.classList.remove('gesperrt');
+}
+
+let _nfcPrufTimer = null;
+function gateNFCOderPIN(wert) {
+  if (wert.length >= 8) {
+    clearTimeout(_nfcPrufTimer);
+    _nfcPrufTimer = setTimeout(() => gateVerify('nfc', wert), 200);
+  }
+}
+
+async function gateLogin() {
+  const pin = document.getElementById('gate-input').value.trim();
+  if (!pin) return;
+  await gateVerify('pin', pin);
+}
+
+async function gateVerify(typ, wert) {
+  try {
+    const r = await fetch(`${_API}/admin/verify`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({typ, wert})
+    });
+    const d = await r.json();
+    if (d.erfolg) {
+      sessionStorage.setItem('wk_admin_ok', '1');
+      document.body.classList.remove('gesperrt');
+      laden();
+    } else {
+      const fehlerEl = document.getElementById('gate-fehler');
+      fehlerEl.textContent = d.nachricht || 'Zugang verweigert';
+      const inp = document.getElementById('gate-input');
+      inp.classList.add('fehler');
+      setTimeout(() => {
+        inp.classList.remove('fehler');
+        inp.value = '';
+        inp.focus();
+      }, 600);
+    }
+  } catch {
+    document.getElementById('gate-fehler').textContent = 'Server nicht erreichbar';
+  }
+}
+
+// ── Globaler Zustand ───────────────────────────────────────────────────────
+// Automatisch die richtige Server-Adresse ermitteln
+// Funktioniert sowohl auf dem PC (localhost) als auch vom Handy (IP-Adresse)
+const HOST = window.location.hostname;
+const PORT = window.location.port || (window.location.protocol === 'https:' ? '443' : '80');
+const PROTO_WS = window.location.protocol === 'https:' ? 'wss' : 'ws';
+const API = `${window.location.protocol}//${HOST}:${PORT}/api`;
+const WS  = `${PROTO_WS}://${HOST}:${PORT}/ws`;
+let werkzeuge = [], mitarbeiter = [];
+let wzFilter = 'alle';
+let ws, kameraStream, scanInterval;
+let videoEl, canvasEl;
+
+// ── Navigation ─────────────────────────────────────────────────────────────
+function zeige(id) {
+  document.querySelectorAll('.seite').forEach(s => s.classList.remove('aktiv'));
+  document.querySelectorAll('.nav button').forEach(b => b.classList.remove('aktiv'));
+  document.getElementById('seite-' + id).classList.add('aktiv');
+  document.getElementById('nav-' + id).classList.add('aktiv');
+  if (id === 'einrichten') pruefeBackend();
+  if (id === 'terminal') renderSessions();
+}
+
+// ── Toast ──────────────────────────────────────────────────────────────────
+let toastId = 0;
+function toast(text, typ = 'info') {
+  const id = ++toastId;
+  const el = document.createElement('div');
+  el.className = `toast ${typ}`;
+  el.textContent = text;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+// ── API Laden ──────────────────────────────────────────────────────────────
+async function laden() {
+  try {
+    const [stats, wz, ma] = await Promise.all([
+      fetch(`${API}/dashboard`).then(r => r.json()),
+      fetch(`${API}/werkzeug`).then(r => r.json()),
+      fetch(`${API}/mitarbeiter`).then(r => r.json()),
+    ]);
+    werkzeuge    = wz;
+    mitarbeiter  = ma;
+    renderKacheln(stats);
+    renderWerkzeuge();
+    renderMitarbeiter();
+    renderAktuelleAusleihen();
+    renderSessions();
+  } catch { /* Backend offline – still ok */ }
+}
+
+// ── Kacheln ────────────────────────────────────────────────────────────────
+function renderKacheln(s) {
+  const farben = ['var(--blau)','var(--gruen)','var(--amber)','var(--rot)','var(--lila)'];
+  const felder = [
+    ['Werkzeuge gesamt', s.gesamt_werkzeug],
+    ['Verfügbar',        s.verfuegbar],
+    ['Ausgeliehen',      s.ausgeliehen],
+    ['Überfällig',       s.ueberfaellig],
+    ['Eingeloggte MA',   s.aktive_mitarbeiter],
+  ];
+  document.getElementById('kacheln').innerHTML = felder.map((f,i) =>
+    `<div class="kachel" style="border-top:3px solid ${farben[i]}">
+      <div class="kachel-zahl" style="color:${farben[i]}">${f[1] ?? '–'}</div>
+      <div class="kachel-label">${f[0]}</div>
+    </div>`
+  ).join('');
+}
+
+// ── Werkzeuge ──────────────────────────────────────────────────────────────
+function setWzFilter(f) {
+  wzFilter = f;
+  ['alle','verfuegbar','ausgeliehen'].forEach(x => {
+    document.getElementById(`wz-filter-${x}`).classList.toggle('aktiv', x === f);
+  });
+  renderWerkzeuge();
+}
+
+function werkzeugStatus(w) {
+  if (!w.ausgeliehen_von) return {label:'Verfügbar', cls:'ok'};
+  const std = w.ausgeliehen_seit ? (Date.now() - new Date(w.ausgeliehen_seit)) / 3.6e6 : 0;
+  return std > 8 ? {label:'Überfällig', cls:'warn'} : {label:'Ausgeliehen', cls:'out'};
+}
+
+function zeitAgo(dt) {
+  if (!dt) return '–';
+  const s = (Date.now() - new Date(dt)) / 1000;
+  if (s < 60)   return 'gerade eben';
+  if (s < 3600) return `vor ${Math.floor(s/60)} Min.`;
+  if (s < 86400)return `vor ${Math.floor(s/3600)} Std.`;
+  return `vor ${Math.floor(s/86400)} Tagen`;
+}
+
+function renderWerkzeuge() {
+  const suche  = (document.getElementById('wz-suche')?.value || '').toLowerCase();
+  const liste  = werkzeuge.filter(w => {
+    const m = (w.name + w.kategorie).toLowerCase().includes(suche);
+    if (wzFilter === 'verfuegbar')  return m && !w.ausgeliehen_von;
+    if (wzFilter === 'ausgeliehen') return m && !!w.ausgeliehen_von;
+    return m;
+  });
+  const html = liste.length === 0
+    ? '<div class="leer">Keine Werkzeuge gefunden</div>'
+    : `<table><thead><tr>
+        <th>Werkzeug</th><th>Kategorie</th><th>Barcode</th>
+        <th>Status</th><th>Ausgeliehen von</th><th>Seit</th><th></th>
+       </tr></thead><tbody>` +
+      liste.map(w => {
+        const b = werkzeugStatus(w);
+        return `<tr>
+          <td style="font-weight:700">${w.name}</td>
+          <td style="color:var(--text2)">${w.kategorie||'–'}</td>
+          <td class="mono">${w.barcode}</td>
+          <td><span class="badge ${b.cls}">${b.label}</span></td>
+          <td>${w.ausgeliehen_von||'–'}</td>
+          <td style="color:var(--text2);font-size:12px">${zeitAgo(w.ausgeliehen_seit)}</td>
+          <td><button class="btn btn-ghost" style="padding:4px 10px;font-size:12px" onclick="zeigeWerkzeugDetail('${w.id}')">Details</button>
+              <button class="btn btn-ghost" style="padding:4px 10px;font-size:12px;color:var(--rot);margin-left:4px" onclick="loescheWerkzeug('${w.id}','${w.name}')">✕</button>
+          </td>
+        </tr>`;
+      }).join('') + '</tbody></table>';
+  document.getElementById('werkzeug-tabelle').innerHTML = html;
+}
+
+async function zeigeWerkzeugDetail(id) {
+  const data = await fetch(`${API}/werkzeug/${id}`).then(r => r.json());
+  document.getElementById('detail-titel').textContent    = data.name;
+  document.getElementById('detail-kategorie').textContent = data.kategorie || '';
+  const b = werkzeugStatus(data);
+  document.getElementById('detail-info').innerHTML = `
+    <div class="info-feld"><div class="info-label">STATUS</div><span class="badge ${b.cls}">${b.label}</span></div>
+    <div class="info-feld"><div class="info-label">BARCODE</div><code>${data.barcode}</code></div>
+    ${data.ausgeliehen_von ? `<div class="info-feld"><div class="info-label">AUSGELIEHEN VON</div><strong>${data.ausgeliehen_von}</strong></div>` : ''}
+    <div class="info-feld"><div class="info-label">STANDORT</div>${data.standort}</div>
+  `;
+  const v = data.verlauf;
+  document.getElementById('detail-verlauf').innerHTML = v.length === 0
+    ? '<div style="color:var(--text2);font-size:14px">Noch keine Ausleihen</div>'
+    : v.map(e => `
+      <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--rand);font-size:13px">
+        <div><strong>${e.mitarbeiter_name}</strong> <span style="color:var(--text2)">${new Date(e.ausgeliehen_am).toLocaleString('de-DE')}</span></div>
+        <span style="color:${e.zurueckgegeben_am?'var(--gruen)':'var(--amber)'};font-weight:700">
+          ${e.zurueckgegeben_am ? '↩ ' + new Date(e.zurueckgegeben_am).toLocaleString('de-DE') : 'Noch offen'}
+        </span>
+      </div>`).join('');
+  oeffneModal('modal-werkzeug-detail');
+}
+
+async function loescheWerkzeug(id, name) {
+  if (!confirm(`Werkzeug "${name}" wirklich löschen?`)) return;
+  await fetch(`${API}/werkzeug/${id}`, {method:'DELETE'});
+  toast(`"${name}" gelöscht`, 'info');
+  laden();
+}
+
+async function werkzeugAnlegen() {
+  const n = document.getElementById('nw-name').value.trim();
+  const k = document.getElementById('nw-kat').value;
+  const b = document.getElementById('nw-barcode').value.trim();
+  if (!n || !b) return toast('Name und Barcode sind Pflichtfelder!', 'fehler');
+  const r = await fetch(`${API}/werkzeug`, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({name:n, kategorie:k||null, barcode:b})
+  });
+  if (r.ok) {
+    toast(`"${n}" angelegt!`, 'ok');
+    schliesseModal('modal-neu-werkzeug');
+    document.getElementById('nw-name').value = '';
+    document.getElementById('nw-barcode').value = '';
+    laden();
+  } else {
+    const d = await r.json();
+    toast(d.detail || 'Fehler!', 'fehler');
+  }
+}
+
+// ── Mitarbeiter ────────────────────────────────────────────────────────────
+function renderMitarbeiter() {
+  document.getElementById('mitarbeiter-liste').innerHTML = mitarbeiter.map(m => `
+    <div class="ma-karte ${m.eingeloggt ? 'eingeloggt' : ''}">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px">
+        <div>
+          <div style="font-weight:700;font-size:16px">${m.name}</div>
+          <div style="font-size:13px;color:var(--text2)">${m.abteilung||'–'}</div>
+        </div>
+        <span class="badge ${m.eingeloggt ? 'ok' : ''}" style="${!m.eingeloggt?'background:var(--bg2);color:var(--text2)':''}">
+          ${m.eingeloggt ? 'Eingeloggt' : 'Ausgeloggt'}
+        </span>
+      </div>
+      <div style="font-size:12px;color:var(--text2);margin-bottom:12px">NFC: <code>${m.nfc_uid}</code></div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span class="badge ${m.aktive_ausleihen>0?'out':''}" style="${m.aktive_ausleihen===0?'background:var(--bg2);color:var(--text2)':''}">
+          ${m.aktive_ausleihen} Werkzeug${m.aktive_ausleihen!==1?'e':''} ausgeliehen
+        </span>
+        <button class="btn btn-ghost" style="padding:5px 12px;font-size:12px" onclick="zeigeMaVerlauf('${m.id}','${m.name}')">Verlauf</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function zeigeMaVerlauf(id, name) {
+  const daten = await fetch(`${API}/mitarbeiter/${id}/verlauf`).then(r => r.json());
+  document.getElementById('ma-verlauf-titel').textContent = name;
+  document.getElementById('ma-verlauf-inhalt').innerHTML = daten.length === 0
+    ? '<div style="color:var(--text2)">Keine Ausleihen vorhanden</div>'
+    : daten.map(v => `
+      <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--rand);font-size:13px">
+        <div>
+          <div style="font-weight:700">${v.werkzeug_name}</div>
+          <div style="color:var(--text2);font-size:12px">${v.kategorie||''} · ${new Date(v.ausgeliehen_am).toLocaleString('de-DE')}</div>
+        </div>
+        <span style="color:${v.zurueckgegeben_am?'var(--gruen)':'var(--amber)'};font-weight:700;font-size:12px">
+          ${v.zurueckgegeben_am ? 'Zurückgegeben' : 'Offen'}
+        </span>
+      </div>`).join('');
+  oeffneModal('modal-ma-verlauf');
+}
+
+async function mitarbeiterAnlegen() {
+  const n = document.getElementById('nm-name').value.trim();
+  const a = document.getElementById('nm-abt').value.trim();
+  const u = document.getElementById('nm-nfc').value.trim();
+  if (!n || !u) return toast('Name und NFC-UID sind Pflichtfelder!', 'fehler');
+  const r = await fetch(`${API}/mitarbeiter`, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({name:n, abteilung:a||null, nfc_uid:u})
+  });
+  if (r.ok) {
+    toast(`"${n}" angelegt!`, 'ok');
+    schliesseModal('modal-neu-mitarbeiter');
+    ['nm-name','nm-abt','nm-nfc'].forEach(id => document.getElementById(id).value = '');
+    laden();
+  } else {
+    const d = await r.json();
+    toast(d.detail || 'Fehler!', 'fehler');
+  }
+}
+
+// ── Aktuelle Ausleihen ─────────────────────────────────────────────────────
+function renderAktuelleAusleihen() {
+  const aktiv = werkzeuge.filter(w => w.ausgeliehen_von);
+  document.getElementById('aktuelle-ausleihen').innerHTML = aktiv.length === 0
+    ? '<div class="leer">Keine offenen Ausleihen 🎉</div>'
+    : `<table><thead><tr><th>Werkzeug</th><th>Ausgeliehen von</th><th>Seit</th><th>Status</th></tr></thead><tbody>` +
+      aktiv.map(w => {
+        const b = werkzeugStatus(w);
+        return `<tr>
+          <td style="font-weight:700">${w.name}</td>
+          <td>${w.ausgeliehen_von}</td>
+          <td style="font-size:12px;color:var(--text2)">${zeitAgo(w.ausgeliehen_seit)}</td>
+          <td><span class="badge ${b.cls}">${b.label}</span></td>
+        </tr>`;
+      }).join('') + '</tbody></table>';
+}
+
+// ── Scan ───────────────────────────────────────────────────────────────────
+async function scan(uid) {
+  if (!uid) return;
+  try {
+    const r = await fetch(`${API}/scan`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({uid})
+    });
+    const d = await r.json();
+    verarbeiteScanErgebnis(d);
+    laden();
+  } catch {
+    toast('⚠️ Server nicht erreichbar. Läuft server.py?', 'fehler');
+  }
+}
+
+function verarbeiteScanErgebnis(d) {
+  const meldungen = {
+    login:     [`✅ ${d.mitarbeiter?.name} eingeloggt`, 'ok'],
+    logout:    [`👋 ${d.mitarbeiter?.name} ausgeloggt`, 'info'],
+    ausleihe:  [`📦 "${d.werkzeug?.name}" ausgeliehen an ${d.mitarbeiter_name}`, 'ok'],
+    rueckgabe: [`✅ "${d.werkzeug?.name}" zurückgegeben von ${d.mitarbeiter_name}`, 'ok'],
+    fehler:    [d.nachricht || 'Fehler', 'fehler'],
+    unbekannt: [`❓ Unbekannte UID: ${d.uid}`, 'warn'],
+  };
+  const [text, typ] = meldungen[d.aktion] || [`Aktion: ${d.aktion}`, 'info'];
+  toast(text, typ);
+  const lz = document.getElementById('letzter-scan');
+  if (lz) {
+    lz.innerHTML = `<span class="badge ${typ==='ok'?'ok':typ==='fehler'?'warn':'lila-b'}" style="font-size:14px;padding:6px 14px">${text}</span>`;
+  }
+  const te = document.getElementById('terminal-ergebnis');
+  if (te) {
+    te.innerHTML = `<span class="badge ${typ==='ok'?'ok':typ==='fehler'?'warn':'lila-b'}" style="font-size:15px;padding:8px 16px">${text}</span>`;
+  }
+}
+
+function manuellerScan() {
+  const v = document.getElementById('scan-input').value.trim();
+  if (!v) return;
+  scan(v);
+  document.getElementById('scan-input').value = '';
+}
+
+document.addEventListener('keydown', e => {
+  const inp = document.getElementById('scan-input');
+  if (inp && document.activeElement === inp && e.key === 'Enter') manuellerScan();
+});
+
+// Auto-Scan für Terminal (USB-Scanner sendet Enter)
+function autoScan(input) {
+  clearTimeout(input._t);
+  input._t = setTimeout(() => {
+    const v = input.value.trim();
+    if (v.length >= 4) { scan(v); input.value = ''; }
+  }, 300);
+}
+
+document.addEventListener('keydown', e => {
+  const inp = document.getElementById('terminal-input');
+  if (inp && document.activeElement === inp && e.key === 'Enter') {
+    const v = inp.value.trim();
+    if (v) { scan(v); inp.value = ''; }
+  }
+});
+
+// ── Sessions (Terminal-Seite) ──────────────────────────────────────────────
+async function renderSessions() {
+  const el = document.getElementById('terminal-sessions');
+  if (!el) return;
+  try {
+    const sessions = await fetch(`${API}/sessions`).then(r => r.json());
+    el.innerHTML = sessions.length === 0
+      ? '<div style="color:var(--text2);font-size:14px">Niemand eingeloggt</div>'
+      : sessions.map(s => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--rand)">
+          <div>
+            <strong>${s.name}</strong>
+            <span style="color:var(--text2);font-size:13px;margin-left:8px">${s.abteilung||''}</span>
+          </div>
+          <span class="badge out">${s.werkzeuge} Werkzeug${s.werkzeuge!==1?'e':''} ausgeliehen</span>
+        </div>`).join('');
+  } catch {}
+}
+
+// ── Kamera-Barcode-Scanner (html5-qrcode) ─────────────────────────────────
+let html5Scanner = null;
+
+function ladeHtml5Qrcode(callback) {
+  if (window.Html5Qrcode) { callback(); return; }
+  const s = document.createElement('script');
+  s.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+  s.onload = callback;
+  s.onerror = () => {
+    document.getElementById('kamera-ergebnis').innerHTML =
+      '⚠️ Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen.';
+  };
+  document.head.appendChild(s);
+}
+
+function kameraStarten() {
+  const ergebnisEl = document.getElementById('kamera-ergebnis');
+  ergebnisEl.textContent = 'Lade Barcode-Bibliothek...';
+  document.getElementById('kamera-btn').style.display = 'none';
+  document.getElementById('kamera-stop-btn').style.display = 'inline-block';
+
+  ladeHtml5Qrcode(() => {
+    ergebnisEl.textContent = '📷 Barcode vor die Kamera halten...';
+    html5Scanner = new Html5Qrcode('qr-reader');
+    const config = {
+      fps: 10,
+      qrbox: { width: 250, height: 150 },
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.QR_CODE,
+      ]
+    };
+    html5Scanner.start(
+      { facingMode: 'environment' },
+      config,
+      (decodedText) => {
+        ergebnisEl.innerHTML = `<span style="color:var(--gruen);font-weight:700">✅ Erkannt: ${decodedText}</span>`;
+        kameraStoppen();
+        scan(decodedText);
+      },
+      () => { /* Kein Barcode – weiter scannen */ }
+    ).catch(err => {
+      ergebnisEl.textContent = `Kamera-Fehler: ${err}`;
+      document.getElementById('kamera-btn').style.display = 'inline-block';
+      document.getElementById('kamera-stop-btn').style.display = 'none';
+    });
+  });
+}
+
+function kameraStoppen() {
+  if (html5Scanner && html5Scanner.isScanning) {
+    html5Scanner.stop().then(() => {
+      html5Scanner.clear();
+      html5Scanner = null;
+    }).catch(() => {});
+  }
+  document.getElementById('kamera-btn').style.display = 'inline-block';
+  document.getElementById('kamera-stop-btn').style.display = 'none';
+  document.getElementById('kamera-ergebnis').textContent = 'Kamera gestoppt.';
+}
+
+// ── Modal ──────────────────────────────────────────────────────────────────
+function oeffneModal(id)  { document.getElementById(id).classList.add('offen'); }
+function schliesseModal(id){ document.getElementById(id).classList.remove('offen'); }
+document.querySelectorAll('.modal-bg').forEach(m => m.addEventListener('click', e => {
+  if (e.target === m) m.classList.remove('offen');
+}));
+
+// ── Backend-Status ─────────────────────────────────────────────────────────
+async function pruefeBackend() {
+  const el = document.getElementById('backend-status');
+  if (!el) return;
+  try {
+    const d = await fetch(`${API}/dashboard`).then(r => r.json());
+    el.innerHTML = `<span style="color:var(--gruen);font-weight:700">✅ Backend läuft!</span>
+      <span style="color:var(--text2);margin-left:12px">${d.gesamt_werkzeug} Werkzeuge · ${d.aktive_mitarbeiter} Mitarbeiter eingeloggt</span>`;
+  } catch {
+    el.innerHTML = `<span style="color:var(--rot);font-weight:700">❌ Backend nicht erreichbar</span>
+      <div style="margin-top:8px">Bitte <code>python server.py</code> im Backend-Ordner starten.</div>`;
+  }
+}
+
+// ── WebSocket ──────────────────────────────────────────────────────────────
+function wsVerbinden() {
+  try {
+    ws = new WebSocket(WS);
+    ws.onopen  = () => {
+      document.getElementById('ws-dot').style.background = 'var(--gruen)';
+      document.getElementById('ws-text').textContent = 'Live';
+    };
+    ws.onclose = () => {
+      document.getElementById('ws-dot').style.background = 'var(--amber)';
+      document.getElementById('ws-text').textContent = 'Getrennt';
+      setTimeout(wsVerbinden, 3000);
+    };
+    ws.onmessage = e => { laden(); };
+  } catch { setTimeout(wsVerbinden, 3000); }
+}
+
+function adminAbmelden() {
+  sessionStorage.removeItem('wk_admin_ok');
+  document.body.classList.add('gesperrt');
+  const inp = document.getElementById('gate-input');
+  inp.value = '';
+  document.getElementById('gate-fehler').textContent = '';
+  setTimeout(() => inp.focus(), 100);
+}
+
+// ── Start ──────────────────────────────────────────────────────────────────
+if (sessionStorage.getItem('wk_admin_ok') === '1') laden();
+wsVerbinden();
+setInterval(laden, 30000);
+</script>
+</body>
+</html>

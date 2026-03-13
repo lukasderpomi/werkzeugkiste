@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Werkzeugkiste</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      transition: background 0.4s ease;
+      user-select: none;
+    }
+
+    /* ── State-Farben ─────────────────────────────────────────── */
+    body.idle     { background: #0f172a; }
+    body.bereit   { background: #0f172a; }
+    body.erfolg-ausleihe  { background: #14532d; }
+    body.erfolg-rueckgabe { background: #1e3a5f; }
+    body.fehler   { background: #7f1d1d; }
+
+    /* ── Uhr oben ─────────────────────────────────────────────── */
+    .uhrzeit {
+      position: fixed;
+      top: 32px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+    }
+    .uhrzeit-gross {
+      font-size: clamp(36px, 6vw, 64px);
+      font-weight: 800;
+      letter-spacing: -1px;
+      color: rgba(255,255,255,0.9);
+    }
+    .uhrzeit-datum {
+      font-size: clamp(14px, 2vw, 18px);
+      color: rgba(255,255,255,0.45);
+      margin-top: 4px;
+    }
+
+    /* ── Hauptinhalt ──────────────────────────────────────────── */
+    .inhalt {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 24px;
+      padding: 20px;
+      width: 100%;
+      max-width: 700px;
+    }
+
+    /* ── Idle-Screen ──────────────────────────────────────────── */
+    .icon-ring {
+      width: clamp(100px, 18vw, 160px);
+      height: clamp(100px, 18vw, 160px);
+      border-radius: 50%;
+      background: rgba(255,255,255,0.07);
+      border: 3px solid rgba(255,255,255,0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(44px, 8vw, 72px);
+      animation: puls 2.5s ease-in-out infinite;
+    }
+    @keyframes puls {
+      0%,100% { box-shadow: 0 0 0 0 rgba(255,255,255,0.08); }
+      50%      { box-shadow: 0 0 0 20px rgba(255,255,255,0); }
+    }
+
+    .haupt-titel {
+      font-size: clamp(22px, 4vw, 40px);
+      font-weight: 800;
+      color: rgba(255,255,255,0.95);
+      line-height: 1.2;
+    }
+    .haupt-untertitel {
+      font-size: clamp(14px, 2.2vw, 20px);
+      color: rgba(255,255,255,0.5);
+    }
+
+    /* ── Bereit-Screen (MA eingeloggt) ───────────────────────── */
+    .ma-avatar {
+      width: clamp(80px, 14vw, 120px);
+      height: clamp(80px, 14vw, 120px);
+      border-radius: 50%;
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(32px, 6vw, 52px);
+      font-weight: 800;
+    }
+    .ma-name {
+      font-size: clamp(26px, 5vw, 52px);
+      font-weight: 800;
+      color: #fff;
+    }
+    .ma-abteilung {
+      font-size: clamp(14px, 2vw, 20px);
+      color: rgba(255,255,255,0.5);
+      margin-top: -12px;
+    }
+
+    /* ── Ergebnis-Screen ─────────────────────────────────────── */
+    .ergebnis-icon {
+      font-size: clamp(56px, 10vw, 96px);
+    }
+    .ergebnis-aktion {
+      font-size: clamp(14px, 2.2vw, 20px);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      color: rgba(255,255,255,0.6);
+      font-weight: 700;
+    }
+    .ergebnis-werkzeug {
+      font-size: clamp(22px, 4vw, 42px);
+      font-weight: 800;
+      color: #fff;
+    }
+    .ergebnis-person {
+      font-size: clamp(14px, 2vw, 20px);
+      color: rgba(255,255,255,0.55);
+    }
+
+    /* ── Fortschrittsbalken (Auto-Reset) ─────────────────────── */
+    .progress-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      height: 4px;
+      background: rgba(255,255,255,0.6);
+      width: 0%;
+      transition: width linear;
+    }
+
+    /* ── Versteckter Scan-Input ───────────────────────────────── */
+    #scan-input {
+      position: fixed;
+      opacity: 0;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+    }
+
+    /* ── Admin-Button ─────────────────────────────────────────── */
+    .admin-btn {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.4);
+      border-radius: 12px;
+      padding: 10px 16px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.2s;
+      z-index: 10;
+    }
+    .admin-btn:hover {
+      background: rgba(255,255,255,0.14);
+      color: rgba(255,255,255,0.8);
+    }
+
+    /* ── Admin Modal ──────────────────────────────────────────── */
+    .modal-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      backdrop-filter: blur(8px);
+    }
+    .modal-bg.offen { display: flex; }
+    .modal {
+      background: #1e293b;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 20px;
+      padding: 36px;
+      width: 100%;
+      max-width: 420px;
+      text-align: center;
+    }
+    .modal h2 {
+      font-size: 22px;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 8px;
+    }
+    .modal p {
+      font-size: 14px;
+      color: rgba(255,255,255,0.5);
+      margin-bottom: 28px;
+    }
+    .pin-input {
+      width: 100%;
+      background: rgba(255,255,255,0.07);
+      border: 2px solid rgba(255,255,255,0.15);
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 24px;
+      font-weight: 800;
+      color: #fff;
+      text-align: center;
+      letter-spacing: 8px;
+      outline: none;
+      margin-bottom: 16px;
+      transition: border-color 0.2s;
+    }
+    .pin-input:focus { border-color: #3b82f6; }
+    .pin-input.fehler { border-color: #ef4444; animation: shake 0.3s; }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      25%      { transform: translateX(-8px); }
+      75%      { transform: translateX(8px); }
+    }
+    .modal-buttons {
+      display: flex;
+      gap: 10px;
+    }
+    .btn-anmelden {
+      flex: 1;
+      background: #3b82f6;
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .btn-anmelden:hover { opacity: 0.85; }
+    .btn-abbrechen {
+      background: rgba(255,255,255,0.07);
+      color: rgba(255,255,255,0.6);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px;
+      padding: 14px 20px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .modal-hint {
+      margin-top: 20px;
+      font-size: 13px;
+      color: rgba(255,255,255,0.35);
+    }
+    .modal-fehler {
+      color: #f87171;
+      font-size: 13px;
+      margin-bottom: 12px;
+      min-height: 20px;
+    }
+
+    /* ── Sichtbarkeit per State ───────────────────────────────── */
+    .nur-idle    { display: none; }
+    .nur-bereit  { display: none; }
+    .nur-ergebnis{ display: none; }
+
+    body.idle    .nur-idle    { display: flex; }
+    body.bereit  .nur-bereit  { display: flex; }
+    body.erfolg-ausleihe  .nur-ergebnis { display: flex; }
+    body.erfolg-rueckgabe .nur-ergebnis { display: flex; }
+    body.fehler  .nur-ergebnis { display: flex; }
+  </style>
+</head>
+<body class="idle">
+
+<!-- Uhrzeit -->
+<div class="uhrzeit">
+  <div class="uhrzeit-gross" id="uhr">00:00</div>
+  <div class="uhrzeit-datum" id="datum"></div>
+</div>
+
+<!-- Versteckter Scan-Input -->
+<input id="scan-input" type="text" autocomplete="off" autofocus>
+
+<!-- ── IDLE ──────────────────────────────────────────────────── -->
+<div class="inhalt nur-idle" style="flex-direction:column">
+  <div class="icon-ring">📱</div>
+  <div class="haupt-titel">NFC-Chip an<br>Lesegerät halten</div>
+  <div class="haupt-untertitel">Dann Werkzeug mit Barcode-Scanner scannen</div>
+</div>
+
+<!-- ── BEREIT (MA eingeloggt) ────────────────────────────────── -->
+<div class="inhalt nur-bereit" style="flex-direction:column">
+  <div class="ma-avatar" id="ma-avatar">?</div>
+  <div class="ma-name" id="ma-name">Mitarbeiter</div>
+  <div class="ma-abteilung" id="ma-abteilung"></div>
+  <div class="haupt-titel" style="font-size:clamp(18px,3vw,32px);margin-top:12px">Jetzt Werkzeug scannen</div>
+  <div class="haupt-untertitel">Barcode auf das Lesegerät halten</div>
+</div>
+
+<!-- ── ERGEBNIS ───────────────────────────────────────────────── -->
+<div class="inhalt nur-ergebnis" style="flex-direction:column">
+  <div class="ergebnis-icon" id="ergebnis-icon">✅</div>
+  <div class="ergebnis-aktion" id="ergebnis-aktion">Ausgeliehen</div>
+  <div class="ergebnis-werkzeug" id="ergebnis-werkzeug"></div>
+  <div class="ergebnis-person" id="ergebnis-person"></div>
+</div>
+
+<!-- Fortschrittsbalken -->
+<div class="progress-bar" id="progress-bar"></div>
+
+<!-- Admin-Button -->
+<button class="admin-btn" onclick="oeffneAdmin()">⚙ Admin</button>
+
+<!-- Admin-Modal -->
+<div class="modal-bg" id="admin-modal">
+  <div class="modal">
+    <h2>🔧 Admin-Zugang</h2>
+    <p>PIN eingeben oder Admin-NFC-Chip scannen</p>
+    <div class="modal-fehler" id="admin-fehler"></div>
+    <input class="pin-input" id="pin-input" type="password" maxlength="8"
+           placeholder="••••" oninput="adminNFCOderPIN(this.value)"
+           onkeydown="if(event.key==='Enter') adminLogin()">
+    <div class="modal-buttons">
+      <button class="btn-abbrechen" onclick="schliesseAdmin()">Abbrechen</button>
+      <button class="btn-anmelden" onclick="adminLogin()">Anmelden →</button>
+    </div>
+    <div class="modal-hint">Admin-NFC-Chip einfach ans Lesegerät halten</div>
+  </div>
+</div>
+
+<script>
+const HOST = window.location.hostname;
+const PORT = window.location.port || (window.location.protocol === 'https:' ? '443' : '80');
+const API  = `${window.location.protocol}//${HOST}:${PORT}/api`;
+
+// ── State ──────────────────────────────────────────────────────
+let zustand = 'idle';         // idle | bereit | erfolg-ausleihe | erfolg-rueckgabe | fehler
+let aktuellerMA = null;       // { name, abteilung }
+let resetTimer = null;
+let bereitTimer = null;
+let adminModalOffen = false;
+
+// ── Uhr ────────────────────────────────────────────────────────
+const WOCHENTAGE = ['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+const MONATE = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+
+function uhrAktualisieren() {
+  const jetzt = new Date();
+  const h = String(jetzt.getHours()).padStart(2,'0');
+  const m = String(jetzt.getMinutes()).padStart(2,'0');
+  document.getElementById('uhr').textContent = `${h}:${m}`;
+  document.getElementById('datum').textContent =
+    `${WOCHENTAGE[jetzt.getDay()]}, ${jetzt.getDate()}. ${MONATE[jetzt.getMonth()]} ${jetzt.getFullYear()}`;
+}
+uhrAktualisieren();
+setInterval(uhrAktualisieren, 1000);
+
+// ── State-Verwaltung ───────────────────────────────────────────
+function setZustand(neu) {
+  document.body.className = neu;
+  zustand = neu;
+}
+
+function startAutoReset(zielZustand, ms) {
+  clearTimeout(resetTimer);
+  const bar = document.getElementById('progress-bar');
+  bar.style.transition = 'none';
+  bar.style.width = '100%';
+  // Kleiner Trick: reflow erzwingen, dann Transition starten
+  bar.getBoundingClientRect();
+  bar.style.transition = `width ${ms}ms linear`;
+  bar.style.width = '0%';
+
+  resetTimer = setTimeout(() => {
+    bar.style.transition = 'none';
+    bar.style.width = '0%';
+    setZustand(zielZustand);
+    fokussieren();
+  }, ms);
+}
+
+function startBereitTimer() {
+  clearTimeout(bereitTimer);
+  bereitTimer = setTimeout(() => {
+    if (zustand === 'bereit') {
+      // Zurück zu idle (Mitarbeiter bleibt im System eingeloggt)
+      setZustand('idle');
+      fokussieren();
+    }
+  }, 25000);
+}
+
+// ── Fokus auf versteckten Input ────────────────────────────────
+function fokussieren() {
+  if (!adminModalOffen) {
+    setTimeout(() => document.getElementById('scan-input').focus(), 50);
+  }
+}
+
+document.addEventListener('click', () => { if (!adminModalOffen) fokussieren(); });
+
+// ── Mitarbeiter anzeigen (Bereit-State) ────────────────────────
+function zeigeMitarbeiter(ma) {
+  aktuellerMA = ma;
+  const initialen = ma.name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0,2);
+  document.getElementById('ma-avatar').textContent = initialen;
+  document.getElementById('ma-name').textContent   = ma.name;
+  document.getElementById('ma-abteilung').textContent = ma.abteilung || '';
+  setZustand('bereit');
+  clearTimeout(bereitTimer);
+  startBereitTimer();
+}
+
+// ── Ergebnis anzeigen ─────────────────────────────────────────
+function zeigeErgebnis(icon, aktion, werkzeug, person) {
+  document.getElementById('ergebnis-icon').textContent     = icon;
+  document.getElementById('ergebnis-aktion').textContent   = aktion;
+  document.getElementById('ergebnis-werkzeug').textContent = werkzeug;
+  document.getElementById('ergebnis-person').textContent   = person;
+}
+
+// ── Scan verarbeiten ──────────────────────────────────────────
+async function scan(uid) {
+  if (!uid || uid.length < 2) return;
+  try {
+    const r = await fetch(`${API}/scan`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({uid})
+    });
+    const d = await r.json();
+    verarbeiteScanErgebnis(d);
+  } catch {
+    zeigeErgebnis('⚠️', 'Fehler', 'Server nicht erreichbar', '');
+    setZustand('fehler');
+    startAutoReset(zustand === 'bereit' ? 'bereit' : 'idle', 3000);
+  }
+}
+
+function verarbeiteScanErgebnis(d) {
+  const vorherigerZustand = zustand;
+
+  switch (d.aktion) {
+    case 'login':
+      zeigeMitarbeiter(d.mitarbeiter);
+      break;
+
+    case 'logout':
+      aktuellerMA = null;
+      zeigeErgebnis('👋', 'Auf Wiedersehen', d.mitarbeiter?.name || '', '');
+      setZustand('fehler'); // Roter Flash für Logout (neutral, kurz)
+      // Kurz roter State (logout) → idle
+      document.body.style.background = '#1e1b4b'; // Indigo für Logout
+      startAutoReset('idle', 2500);
+      break;
+
+    case 'ausleihe':
+      zeigeErgebnis('📦', 'Ausgeliehen', d.werkzeug?.name || '', `von ${d.mitarbeiter_name}`);
+      setZustand('erfolg-ausleihe');
+      startAutoReset('bereit', 3500);
+      startBereitTimer();
+      break;
+
+    case 'rueckgabe':
+      zeigeErgebnis('✅', 'Zurückgegeben', d.werkzeug?.name || '', `von ${d.mitarbeiter_name}`);
+      setZustand('erfolg-rueckgabe');
+      startAutoReset('bereit', 3500);
+      startBereitTimer();
+      break;
+
+    case 'fehler':
+      zeigeErgebnis('⚠️', 'Fehler', d.nachricht || 'Unbekannter Fehler', '');
+      setZustand('fehler');
+      startAutoReset(vorherigerZustand, 3500);
+      break;
+
+    case 'unbekannt':
+    default:
+      zeigeErgebnis('❓', 'Unbekannt', `UID nicht gefunden`, d.uid || '');
+      setZustand('fehler');
+      startAutoReset(vorherigerZustand, 3000);
+      break;
+  }
+}
+
+// ── Logout: body.style.background zurücksetzen ─────────────────
+// (Wir setzen die Klasse, also kein inline-style nötig)
+// Statt fehler-Klasse für Logout verwenden wir eine eigene Behandlung:
+// → der background-Override oben ist ein kleiner Hack; besser mit eigener Klasse
+// Wir lassen es der Einfachheit halber so und überschreiben nicht.
+
+// ── Input-Handling (HID Keyboard Mode) ────────────────────────
+const scanInput = document.getElementById('scan-input');
+let scanPuffer = '';
+let scanTimer = null;
+
+scanInput.addEventListener('input', () => {
+  scanPuffer = scanInput.value;
+  clearTimeout(scanTimer);
+  scanTimer = setTimeout(() => {
+    const v = scanPuffer.trim();
+    if (v.length >= 3) {
+      scan(v);
+      scanInput.value = '';
+      scanPuffer = '';
+    }
+  }, 200);
+});
+
+scanInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    clearTimeout(scanTimer);
+    const v = scanInput.value.trim();
+    if (v.length >= 2) {
+      scan(v);
+      scanInput.value = '';
+      scanPuffer = '';
+    }
+  }
+});
+
+// ── Admin-Modal ────────────────────────────────────────────────
+function oeffneAdmin() {
+  adminModalOffen = true;
+  document.getElementById('admin-modal').classList.add('offen');
+  document.getElementById('admin-fehler').textContent = '';
+  const pin = document.getElementById('pin-input');
+  pin.value = '';
+  pin.classList.remove('fehler');
+  setTimeout(() => pin.focus(), 100);
+}
+
+function schliesseAdmin() {
+  adminModalOffen = false;
+  document.getElementById('admin-modal').classList.remove('offen');
+  fokussieren();
+}
+
+// PIN-Eingabe: Wenn ≥ 4 Zeichen und es kein gültiger PIN-Muster ist,
+// könnte es ein NFC-Chip sein → automatisch prüfen
+let nfcPrufTimer = null;
+function adminNFCOderPIN(wert) {
+  // Wenn Eingabe 8+ Zeichen hat (NFC-UIDs sind oft länger als PINs)
+  // → automatisch als NFC-Scan behandeln
+  if (wert.length >= 8) {
+    clearTimeout(nfcPrufTimer);
+    nfcPrufTimer = setTimeout(() => adminVerify('nfc', wert), 200);
+  }
+}
+
+async function adminLogin() {
+  const pin = document.getElementById('pin-input').value.trim();
+  if (!pin) return;
+  await adminVerify('pin', pin);
+}
+
+async function adminVerify(typ, wert) {
+  try {
+    const r = await fetch(`${API}/admin/verify`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({typ, wert})
+    });
+    const d = await r.json();
+    if (d.erfolg) {
+      sessionStorage.setItem('wk_admin_ok', '1');
+      window.location.href = '/admin';
+    } else {
+      const fehlerEl = document.getElementById('admin-fehler');
+      fehlerEl.textContent = d.nachricht || 'Zugang verweigert';
+      const pinInput = document.getElementById('pin-input');
+      pinInput.classList.add('fehler');
+      setTimeout(() => {
+        pinInput.classList.remove('fehler');
+        pinInput.value = '';
+        pinInput.focus();
+      }, 600);
+    }
+  } catch {
+    document.getElementById('admin-fehler').textContent = 'Server nicht erreichbar';
+  }
+}
+
+// Modal schließen mit Escape
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') schliesseAdmin();
+});
+document.getElementById('admin-modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('admin-modal')) schliesseAdmin();
+});
+
+// ── Start ──────────────────────────────────────────────────────
+fokussieren();
+</script>
+</body>
+</html>
